@@ -1,0 +1,32 @@
+# Campus Pulse AI Requirements
+
+# Core Framework
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+
+# File Upload & Processing
+python-multipart==0.0.6
+
+# AI/ML Dependencies
+torch>=2.0.0
+torchvision>=0.15.0
+ultralytics>=8.0.0
+opencv-python>=4.8.0
+Pillow>=10.0.0
+numpy>=1.24.0
+
+# Optional: For real database support
+# pymongo>=4.5.0
+# sqlalchemy>=2.0.0
+
+# Development & Testing
+pytest>=7.4.0
+httpx>=0.25.0
+
+# Python 3.13 Compatible Versions (if needed)
+# torch==2.1.0
+# torchvision==0.16.0
+# ultralytics==8.0.196
+# opencv-python==4.8.1.78
+# Pillow==10.1.0
+# numpy==1.26.0
