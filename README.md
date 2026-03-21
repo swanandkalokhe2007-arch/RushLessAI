@@ -1,4 +1,4 @@
-# 🎓 Campus Pulse AI
+# 🎓 RushLessAI
 
 Smart Crowd Prediction System using Computer Vision and Machine Learning
 
