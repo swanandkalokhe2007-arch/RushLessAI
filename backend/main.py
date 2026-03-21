@@ -36,9 +36,8 @@ app.add_middleware(
 app.mount("/static", StaticFiles(directory="../static"), name="static")
 app.mount("/uploads", StaticFiles(directory="../uploads"), name="uploads")
 
-# In-memory database - STARTS EMPTY
-mock_database = []
-next_id = 1
+# Import database service
+from config.db import db
 
 def classify_crowd_level(people_count: int) -> str:
     """Classify crowd level based on people count"""
@@ -52,9 +51,7 @@ def classify_crowd_level(people_count: int) -> str:
 @app.on_event("startup")
 async def startup_event():
     """Clear all existing data - start fresh"""
-    global mock_database, next_id
-    mock_database.clear()
-    next_id = 1
+    db.clear_all_data()
     print("🗑️ Database cleared - starting fresh")
     print("📊 Database is empty - will only store new uploaded images")
 
@@ -134,19 +131,14 @@ async def upload_image(file: UploadFile = File(...), location: str = Form(...)):
         crowd_level = classify_crowd_level(people_count)
         detection_method = "Mock"
         
-        # Save to database
-        global mock_database, next_id
-        record = {
-            "id": next_id,
-            "timestamp": datetime.now(),
-            "location": location,
-            "people_count": people_count,
-            "crowd_level": crowd_level,
-            "image_path": file_path,
-            "detection_method": detection_method
-        }
-        mock_database.append(record)
-        next_id += 1
+        # Save to database using database service
+        record = db.add_record(
+            location=location,
+            people_count=people_count,
+            crowd_level=crowd_level,
+            image_path=file_path,
+            detection_method=detection_method
+        )
         
         return {
             "message": "Image uploaded and processed successfully",
@@ -173,8 +165,8 @@ async def predict_crowd(location: str = Query(...), time: str = Query(...)):
         if hour < 0 or hour > 23 or minute < 0 or minute > 59:
             raise ValueError("Invalid time format")
         
-        # Get location data
-        location_data = [record for record in mock_database if record["location"] == location]
+        # Get location data from database service
+        location_data = db.get_records_by_location(location)
         
         if not location_data:
             return {
@@ -218,8 +210,8 @@ async def predict_crowd(location: str = Query(...), time: str = Query(...)):
 async def predict_24h(location: str = Query(...)):
     """Get 24-hour crowd prediction trend for a location"""
     try:
-        # Get location data
-        location_data = [record for record in mock_database if record["location"] == location]
+        # Get location data using database service
+        location_data = db.get_records_by_location(location)
         
         # Initialize 24-hour array with 0s
         hourly_counts = [[] for _ in range(24)]
@@ -257,7 +249,7 @@ async def predict_24h(location: str = Query(...)):
 async def get_best_times(location: str = Query(...)):
     """Get best and worst times for a location"""
     try:
-        location_data = [record for record in mock_database if record["location"] == location]
+        location_data = db.get_records_by_location(location)
         
         if not location_data:
             return {
@@ -287,7 +279,8 @@ async def get_best_times(location: str = Query(...)):
 async def get_history(location: str = Query(None), limit: int = Query(50)):
     """Get historical crowd data"""
     try:
-        records = mock_database
+        # Get records from database service
+        records = db.get_all_records()
         
         if location:
             records = [record for record in records if record["location"] == location]
@@ -317,6 +310,43 @@ async def get_history(location: str = Query(None), limit: int = Query(50)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error retrieving history: {str(e)}")
 
+@app.post("/test-data")
+async def add_test_data():
+    """Add test data for demonstration"""
+    try:
+        # Add some test data for canteen
+        test_records = [
+            {"location": "canteen", "people_count": 5, "hour": 8},
+            {"location": "canteen", "people_count": 15, "hour": 12},
+            {"location": "canteen", "people_count": 25, "hour": 13},
+            {"location": "canteen", "people_count": 20, "hour": 18},
+            {"location": "canteen", "people_count": 10, "hour": 20},
+        ]
+        
+        for record_data in test_records:
+            people_count = record_data["people_count"]
+            crowd_level = classify_crowd_level(people_count)
+            
+            # Create a timestamp with the specific hour
+            from datetime import datetime, timedelta
+            now = datetime.now()
+            timestamp = now.replace(hour=record_data["hour"], minute=0, second=0, microsecond=0)
+            
+            db.add_record(
+                location=record_data["location"],
+                people_count=people_count,
+                crowd_level=crowd_level,
+                image_path=f"test_{record_data['hour']}.jpg",
+                detection_method="Mock"
+            )
+        
+        return {
+            "message": "Test data added successfully",
+            "total_records": len(db.get_all_records())
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error adding test data: {str(e)}")
+
 @app.get("/health")
 async def health_check():
     """Health check endpoint"""
@@ -326,7 +356,7 @@ async def health_check():
         "version": "2.0.0",
         "database": "in-memory",
         "detection": "Mock",
-        "records_count": len(mock_database)
+        "records_count": len(db.get_all_records())
     }
 
 if __name__ == "__main__":
