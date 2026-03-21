@@ -2,7 +2,122 @@
 
 const API_BASE = "http://localhost:8000";
 let historyChart = null;
+let trendChart = null;
 let autoRefreshInterval = null;
+
+async function load24hTrend() {
+  const location = document.getElementById("trendLocation").value;
+  if (!location) return;
+
+  try {
+    const response = await fetch(
+      `${API_BASE}/predict-24h?location=${location}`,
+    );
+    if (response.ok) {
+      const data = await response.json();
+      updateTrendChart(data.hourly_prediction);
+      updateTrendHighlights(data.hourly_prediction);
+    }
+  } catch (error) {
+    console.error("Error loading 24h trend:", error);
+  }
+}
+
+function updateTrendChart(data) {
+  const ctx = document.getElementById("trendChart").getContext("2d");
+  const labels = Array.from({ length: 24 }, (_, i) => {
+    const hour = i % 12 || 12;
+    const ampm = i < 12 ? "AM" : "PM";
+    return `${hour} ${ampm}`;
+  });
+
+  if (trendChart) {
+    trendChart.destroy();
+  }
+
+  const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+  gradient.addColorStop(0, "rgba(59, 130, 246, 0.5)");
+  gradient.addColorStop(1, "rgba(59, 130, 246, 0.0)");
+
+  trendChart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: "Predicted Crowd",
+          data: data,
+          borderColor: "#3b82f6",
+          backgroundColor: gradient,
+          fill: true,
+          tension: 0.4,
+          pointRadius: 4,
+          pointHoverRadius: 6,
+          borderWidth: 3,
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          mode: "index",
+          intersect: false,
+          callbacks: {
+            label: function (context) {
+              return `Predicted: ${context.parsed.y} people`;
+            },
+          },
+        },
+      },
+      scales: {
+        y: {
+          beginAtZero: true,
+          grid: { color: "rgba(0,0,0,0.05)" },
+          title: { display: true, text: "People Count" },
+        },
+        x: {
+          grid: { display: false },
+          title: { display: true, text: "Time of Day" },
+        },
+      },
+    },
+  });
+}
+
+function updateTrendHighlights(data) {
+  const highlights = document.getElementById("trendHighlights");
+  const peakText = document.getElementById("peakHourText");
+  const quietText = document.getElementById("quietHourText");
+
+  if (!data || data.length === 0) {
+    highlights.classList.add("hidden");
+    return;
+  }
+
+  const maxVal = Math.max(...data);
+  const positiveValues = data.filter((v) => v > 0);
+  const minVal = positiveValues.length > 0 ? Math.min(...positiveValues) : 0;
+
+  const peakHour = data.indexOf(maxVal);
+  const quietHour = data.indexOf(minVal);
+
+  const formatHour = (h) => {
+    const hour = h % 12 || 12;
+    const ampm = h < 12 ? "AM" : "PM";
+    return `${hour}:00 ${ampm}`;
+  };
+
+  if (maxVal > 0) {
+    highlights.classList.remove("hidden");
+    peakText.textContent = `${formatHour(peakHour)} (${maxVal} people)`;
+    quietText.textContent = `${formatHour(quietHour)} (${Math.min(...data)} people)`;
+  } else {
+    highlights.classList.add("hidden");
+  }
+}
 let liveFeedInterval = null;
 let lastLiveFeedUpdate = 0;
 
@@ -329,9 +444,37 @@ function resetUploadForm() {
 }
 
 // Get prediction function
+// ML Model UI Functions
+async function updateModelStatusUI() {
+  const indicator = document.getElementById("modelStatusIndicator");
+  const toggle = document.getElementById("mlToggle");
+
+  try {
+    const response = await fetch(`${API_BASE}/model-status`);
+    if (response.ok) {
+      const status = await response.json();
+      if (status.trained) {
+        indicator.className =
+          "mb-4 p-2 rounded text-xs font-medium text-center bg-purple-100 text-purple-700";
+        indicator.innerHTML = `✅ ML Model Trained (${status.records_count} records) | Last updated: ${getTimeAgo(new Date(status.last_trained))}`;
+      } else {
+        indicator.className =
+          "mb-4 p-2 rounded text-xs font-medium text-center bg-yellow-100 text-yellow-700";
+        indicator.innerHTML = `⚠️ ML Model Not Ready (Need ${50 - status.records_count} more records) | Falling back to average logic`;
+        // Keep toggle disabled if not trained? Or let it fall back in backend
+      }
+    }
+  } catch (error) {
+    console.error("Error checking model status:", error);
+    indicator.textContent = "❌ Connection error - model status unavailable";
+  }
+}
+
+// Prediction with ML Toggle support
 async function getPrediction() {
   const location = document.getElementById("predictLocation").value;
   const time = document.getElementById("predictTime").value;
+  const useML = document.getElementById("mlToggle").checked;
   const resultDiv = document.getElementById("predictionResult");
 
   if (!location || !time) {
@@ -339,23 +482,57 @@ async function getPrediction() {
     return;
   }
 
+  resultDiv.classList.remove("hidden");
+  resultDiv.innerHTML =
+    '<div class="text-center py-4">🔮 Analyzing patterns...</div>';
+
   try {
-    const response = await fetch(
-      `${API_BASE}/predict?location=${encodeURIComponent(location)}&time=${encodeURIComponent(time)}`,
-    );
+    let endpoint = `${API_BASE}/predict`;
+    let queryParams = `?location=${location}&time=${time}`;
+
+    if (useML) {
+      const hour = time.split(":")[0];
+      endpoint = `${API_BASE}/predict-ml`;
+      queryParams = `?location=${location}&hour=${hour}`;
+    }
+
+    const response = await fetch(`${endpoint}${queryParams}`);
     const data = await response.json();
 
-    if (response.ok) {
-      displayPrediction(data);
-    } else {
-      showStatus(resultDiv, `Error: ${data.detail}`, "error");
-    }
+    const methodLabel = data.method || "Average-based logic";
+    const methodClass =
+      useML && data.method
+        ? "bg-purple-100 text-purple-700"
+        : "bg-blue-100 text-blue-700";
+
+    resultDiv.innerHTML = `
+      <div class="p-6 rounded-xl border-2 ${data.crowd_level === "high" ? "border-red-200 bg-red-50" : data.crowd_level === "medium" ? "border-yellow-200 bg-yellow-50" : "border-green-200 bg-green-50"} fade-in">
+        <div class="flex justify-between items-start mb-4">
+          <div>
+            <div class="text-sm font-semibold opacity-75 mb-1 uppercase tracking-wider">${data.location} @ ${data.time || time}</div>
+            <div class="text-3xl font-bold ${data.crowd_level === "high" ? "text-red-700" : data.crowd_level === "medium" ? "text-yellow-700" : "text-green-700"}">
+              ${data.predicted_crowd} People Expected
+            </div>
+          </div>
+          <div class="px-3 py-1 rounded-full text-xs font-bold ${methodClass}">
+            ${methodLabel.toUpperCase()}
+          </div>
+        </div>
+        <div class="flex items-center space-x-2 mb-4">
+          <span class="text-2xl">${data.crowd_level === "high" ? "🔴" : data.crowd_level === "medium" ? "🟡" : "🟢"}</span>
+          <span class="font-bold text-lg">${data.crowd_level.toUpperCase()} CROWD</span>
+          <span class="text-sm opacity-75">(Confidence: ${Math.round(data.confidence * 100)}%)</span>
+        </div>
+        <div class="p-3 bg-white bg-opacity-60 rounded-lg text-gray-700 italic border border-white border-opacity-50">
+          "${data.recommendation}"
+        </div>
+      </div>
+    `;
   } catch (error) {
-    showStatus(resultDiv, `Network error: ${error.message}`, "error");
+    resultDiv.innerHTML = `<div class="p-4 bg-red-100 text-red-700 rounded-lg">❌ Prediction failed: ${error.message}</div>`;
   }
 }
 
-// Load history function
 async function loadHistory() {
   try {
     const response = await fetch(`${API_BASE}/history`);
@@ -370,7 +547,6 @@ async function loadHistory() {
   }
 }
 
-// Load best times function
 async function loadBestTimes() {
   const location = document.getElementById("bestTimesLocation").value;
 
@@ -717,6 +893,7 @@ function updateStatistics(records) {
 document.addEventListener("DOMContentLoaded", function () {
   loadHistory();
   initializeUpload();
+  updateModelStatusUI();
 
   // Start auto-refresh for hero data
   setInterval(refreshHeroData, 30000); // Refresh every 30 seconds

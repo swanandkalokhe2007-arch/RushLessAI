@@ -214,6 +214,45 @@ async def predict_crowd(location: str = Query(...), time: str = Query(...)):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error predicting crowd: {str(e)}")
 
+@app.get("/predict-24h")
+async def predict_24h(location: str = Query(...)):
+    """Get 24-hour crowd prediction trend for a location"""
+    try:
+        # Get location data
+        location_data = [record for record in mock_database if record["location"] == location]
+        
+        # Initialize 24-hour array with 0s
+        hourly_counts = [[] for _ in range(24)]
+        
+        if not location_data:
+            return {
+                "location": location,
+                "hourly_prediction": [0] * 24,
+                "message": f"No historical data available for {location}."
+            }
+        
+        # Group records by hour
+        for record in location_data:
+            ts = record["timestamp"]
+            hour = ts.hour
+            hourly_counts[hour].append(record["people_count"])
+        
+        # Calculate averages for each hour
+        hourly_prediction = []
+        for hour_data in hourly_counts:
+            if not hour_data:
+                hourly_prediction.append(0)
+            else:
+                avg = sum(hour_data) / len(hour_data)
+                hourly_prediction.append(round(avg, 1))
+        
+        return {
+            "location": location,
+            "hourly_prediction": hourly_prediction
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error getting 24h prediction: {str(e)}")
+
 @app.get("/best-times")
 async def get_best_times(location: str = Query(...)):
     """Get best and worst times for a location"""

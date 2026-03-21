@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Campus Pulse AI - Crowd Prediction</title>
+    <title>RushLess AI - Crowd Prediction</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <link rel="stylesheet" href="style.css" />
@@ -160,9 +160,33 @@
         <section
           class="bg-white rounded-lg shadow-2xl border border-gray-200 p-8 mb-12"
         >
-          <h2 class="text-2xl font-bold mb-6 text-gray-800">
-            🔮 Crowd Prediction
+          <h2
+            class="text-2xl font-bold mb-6 text-gray-800 flex justify-between items-center"
+          >
+            <span>🔮 Crowd Prediction</span>
+            <div class="flex items-center space-x-3">
+              <span class="text-sm font-medium text-gray-600"
+                >Use ML Model</span
+              >
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input
+                  type="checkbox"
+                  id="mlToggle"
+                  class="sr-only peer"
+                  onchange="updateModelStatusUI()"
+                />
+                <div
+                  class="w-11 h-6 bg-gray-200 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-purple-300 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-purple-600"
+                ></div>
+              </label>
+            </div>
           </h2>
+          <div
+            id="modelStatusIndicator"
+            class="mb-4 p-2 rounded text-xs font-medium text-center bg-gray-100 text-gray-600"
+          >
+            📡 Model Status: Checking...
+          </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
               <label class="block text-sm font-semibold text-gray-700 mb-2"
@@ -275,6 +299,59 @@
             <div class="text-xl opacity-90">No live uploads yet</div>
             <div class="text-sm opacity-75 mt-2">
               Be the first to share crowd data!
+            </div>
+          </div>
+        </section>
+
+        <!-- 24-Hour Crowd Trend Section -->
+        <section
+          class="bg-white rounded-lg shadow-2xl border border-gray-200 p-8 mb-12"
+        >
+          <h2 class="text-2xl font-bold mb-6 text-gray-800">
+            📈 24-Hour Crowd Trend
+          </h2>
+          <div class="mb-6">
+            <label class="block text-sm font-semibold text-gray-700 mb-2"
+              >Location</label
+            >
+            <select
+              id="trendLocation"
+              onchange="load24hTrend()"
+              class="block w-full px-4 py-3 border border-gray-300 rounded-lg shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-lg"
+            >
+              <option value="">Select a location</option>
+              <option value="canteen">🍽️ Canteen</option>
+              <option value="library">📚 Library</option>
+              <option value="gym">💪 Gym</option>
+              <option value="auditorium">🎭 Auditorium</option>
+              <option value="cafeteria">☕ Cafeteria</option>
+            </select>
+          </div>
+          <div
+            class="chart-container bg-gray-50 p-4 rounded-lg"
+            style="position: relative; height: 40vh; width: 100%"
+          >
+            <canvas id="trendChart"></canvas>
+          </div>
+          <div
+            id="trendHighlights"
+            class="grid grid-cols-1 md:grid-cols-2 gap-4 mt-6 hidden"
+          >
+            <div class="p-4 rounded-lg bg-red-50 border border-red-100">
+              <div class="text-sm text-red-600 font-semibold mb-1">
+                🔥 Peak Hour
+              </div>
+              <div id="peakHourText" class="text-lg font-bold text-red-800">
+                --
+              </div>
+            </div>
+            <div class="p-4 rounded-lg bg-green-50 border border-green-100">
+              <div class="text-sm text-green-600 font-semibold mb-1">
+                🧘 Quietest Hour
+              </div>
+              <div id="quietHourText" class="text-lg font-bold text-green-800">
+                --
+              </div>
             </div>
           </div>
         </section>

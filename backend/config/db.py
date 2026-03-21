@@ -21,9 +21,12 @@ class DatabaseService:
     def add_record(self, location: str, people_count: int, crowd_level: str, 
                    image_path: str, detection_method: str) -> Dict[str, Any]:
         """Add a new record to the database"""
+        now = datetime.now()
         record = {
             "id": self.next_id,
-            "timestamp": datetime.now(),
+            "timestamp": now,
+            "hour": now.hour,
+            "day_of_week": now.weekday(),
             "location": location,
             "people_count": people_count,
             "crowd_level": crowd_level,
